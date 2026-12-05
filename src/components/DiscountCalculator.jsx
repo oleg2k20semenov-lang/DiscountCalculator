@@ -1,7 +1,6 @@
 import { useState } from "react";
 import "./DiscountCalculator.css";
 
-// Справочник категорий
 const CATEGORIES = [
   { id: "electronics", label: "Электроника", discount: 5 },
   { id: "clothing", label: "Одежда", discount: 15 },
@@ -10,28 +9,41 @@ const CATEGORIES = [
   { id: "other", label: "Другое", discount: 0 },
 ];
 
-const VAT_RATE = 0.22; // НДС 22%
+const VAT_RATE = 0.22;
 
 function DiscountCalculator() {
-  // --- Состояния ---
   const [price, setPrice] = useState("");
   const [category, setCategory] = useState("electronics");
   const [calculated, setCalculated] = useState(false);
+  
   const [error, setError] = useState("");
+  const [promoCode, setPromoCode] = useState("");
+  const [promoError, setPromoError] = useState("");
+  const [includeVat, setIncludeVat] = useState(true);
+  const [history, setHistory] = useState([]);
 
-  // --- Обработчики ---
   function handlePriceChange(e) {
     const value = e.target.value;
-    // Разрешаем только цифры и одну точку
     if (value === "" || /^\d*\.?\d*$/.test(value)) {
       setPrice(value);
       setError("");
-      setCalculated(false); // Сбрасываем расчет при изменении
+      setCalculated(false);
     }
   }
 
   function handleCategoryChange(e) {
     setCategory(e.target.value);
+    setCalculated(false);
+  }
+
+  function handlePromoChange(e) {
+    setPromoCode(e.target.value.toUpperCase());
+    setPromoError("");
+    setCalculated(false);
+  }
+
+  function handleVatChange(e) {
+    setIncludeVat(e.target.checked);
     setCalculated(false);
   }
 
@@ -48,28 +60,61 @@ function DiscountCalculator() {
       setCalculated(false);
       return;
     }
+
+    const trimmedPromo = promoCode.trim().toUpperCase();
+    if (trimmedPromo !== "" && trimmedPromo !== "WELCOME10") {
+      setPromoError("Неверный промокод");
+      setCalculated(false);
+      return;
+    }
+
     setError("");
+    setPromoError("");
     setCalculated(true);
+
+    const selectedCategory = CATEGORIES.find((c) => c.id === category);
+    const discountPercent = selectedCategory ? selectedCategory.discount : 0;
+    const baseDiscount = numPrice * (discountPercent / 100);
+    const priceAfterBase = numPrice - baseDiscount;
+    const isPromoValid = trimmedPromo === "WELCOME10";
+    const promoDiscount = isPromoValid ? priceAfterBase * 0.10 : 0;
+    const priceAfterAllDiscounts = priceAfterBase - promoDiscount;
+    const vatAmount = includeVat ? priceAfterAllDiscounts * VAT_RATE : 0;
+    const finalTotal = priceAfterAllDiscounts + vatAmount;
+
+    const newHistoryItem = {
+      id: Date.now(),
+      price: numPrice,
+      category: selectedCategory.label,
+      promo: isPromoValid ? "WELCOME10" : "—",
+      vat: includeVat ? "Да" : "Нет",
+      total: finalTotal
+    };
+
+    setHistory((prev) => [newHistoryItem, ...prev].slice(0, 5));
   }
 
   function handleReset() {
     setPrice("");
     setCategory("electronics");
+    setPromoCode("");
+    setPromoError("");
+    setIncludeVat(true);
     setCalculated(false);
     setError("");
   }
 
-  // --- Вычисления ---
   const selectedCategory = CATEGORIES.find((c) => c.id === category);
   const numPrice = parseFloat(price) || 0;
   const discountPercent = selectedCategory ? selectedCategory.discount : 0;
-  
-  const discountAmount = calculated ? numPrice * (discountPercent / 100) : 0;
-  const priceAfterDiscount = calculated ? numPrice - discountAmount : 0;
-  const vatAmount = calculated ? priceAfterDiscount * VAT_RATE : 0;
-  const total = calculated ? priceAfterDiscount + vatAmount : 0;
+  const baseDiscountAmount = calculated ? numPrice * (discountPercent / 100) : 0;
+  const priceAfterBase = calculated ? numPrice - baseDiscountAmount : 0;
+  const isPromoValid = promoCode.trim().toUpperCase() === "WELCOME10";
+  const promoDiscountAmount = (calculated && isPromoValid) ? priceAfterBase * 0.10 : 0;
+  const priceAfterAllDiscounts = calculated ? priceAfterBase - promoDiscountAmount : 0;
+  const vatAmount = (calculated && includeVat) ? priceAfterAllDiscounts * VAT_RATE : 0;
+  const total = calculated ? priceAfterAllDiscounts + vatAmount : 0;
 
-  // Форматирование в рубли
   function formatRub(value) {
     return value.toLocaleString("ru-RU", {
       minimumFractionDigits: 2,
@@ -77,7 +122,6 @@ function DiscountCalculator() {
     });
   }
 
-  // --- Разметка ---
   return (
     <div className="calculator-wrapper">
       <h2 className="calculator-title">Калькулятор скидок</h2>
@@ -107,12 +151,38 @@ function DiscountCalculator() {
         </select>
       </div>
 
+      <div className="field" style={{ display: 'flex', gap: '1rem', alignItems: 'flex-start', flexWrap: 'wrap' }}>
+        <div style={{ flex: 1, minWidth: '200px', display: 'flex', flexDirection: 'column' }}>
+          <label htmlFor="promo" className="field__label" style={{ display: 'block', marginBottom: '0.5rem' }}>Промокод</label>
+          <input
+            id="promo"
+            type="text"
+            className={`field__input ${promoError ? "field__input--error" : ""}`}
+            value={promoCode}
+            onChange={handlePromoChange}
+            placeholder="Введите WELCOME10"
+          />
+          {promoError && <span className="field__error">{promoError}</span>}
+        </div>
+        
+        <div style={{ paddingTop: '1.8rem' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', cursor: 'pointer', fontWeight: 600, fontSize: '0.9rem' }}>
+            <input 
+              type="checkbox" 
+              checked={includeVat} 
+              onChange={handleVatChange} 
+              style={{ width: '18px', height: '18px' }}
+            />
+            Начислить НДС (22%)
+          </label>
+        </div>
+      </div>
+
       <div className="actions">
         <button type="button" className="btn btn--primary" onClick={handleCalculate}>Рассчитать</button>
         <button type="button" className="btn btn--secondary" onClick={handleReset}>Сбросить</button>
       </div>
 
-      {/* Блок с результатами (появляется только если calculated === true) */}
       {calculated && (
         <div className="results">
           <div className="results__row">
@@ -120,21 +190,47 @@ function DiscountCalculator() {
             <span>{formatRub(numPrice)} ₽</span>
           </div>
           <div className="results__row text-danger">
-            <span>Скидка ({discountPercent}%):</span>
-            <span>-{formatRub(discountAmount)} ₽</span>
+            <span>Скидка категории ({discountPercent}%):</span>
+            <span>-{formatRub(baseDiscountAmount)} ₽</span>
           </div>
+          
+          {isPromoValid && (
+            <div className="results__row text-danger">
+              <span>Промокод WELCOME10 (10%):</span>
+              <span>-{formatRub(promoDiscountAmount)} ₽</span>
+            </div>
+          )}
+
           <div className="results__row">
-            <span>Цена со скидкой:</span>
-            <span>{formatRub(priceAfterDiscount)} ₽</span>
+            <span>Цена со скидками:</span>
+            <span>{formatRub(priceAfterAllDiscounts)} ₽</span>
           </div>
           <div className="results__row">
             <span>НДС (22%):</span>
-            <span>+{formatRub(vatAmount)} ₽</span>
+            <span>{includeVat ? `+${formatRub(vatAmount)} ₽` : 'Не начисляется'}</span>
           </div>
           <div className="results__row results__row--total">
             <span>Итого к оплате:</span>
             <span>{formatRub(total)} ₽</span>
           </div>
+        </div>
+      )}
+
+      {history.length > 0 && (
+        <div className="history-block">
+          <h3 className="history-title">Последние расчеты (макс. 5)</h3>
+          <ul className="history-list">
+            {history.map((item) => (
+              <li key={item.id} className="history-item">
+                <div>
+                  <strong>{formatRub(item.price)} ₽</strong> • {item.category}
+                  {item.promo !== "—" && ` • Промо: ${item.promo}`}
+                  {item.vat === "Да" && " • С НДС"}
+                </div>
+                <div className="history-total">{formatRub(item.total)} ₽</div>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </div>
